@@ -160,10 +160,10 @@ table.t td.x{width:28px;text-align:center}
    <select id="hsel" class="inp" hidden title="ใบขอที่บันทึกไว้"><option value="">— ใบขอที่บันทึกไว้ —</option></select>
   </div>
   <span class="status" id="st">กำลังเชื่อมต่อ…</span>
-  <button class="btn" id="bXlsx">⬇ ดาวน์โหลด Excel</button>
-  <button class="btn pri" id="bPdf">⬇ ดาวน์โหลด PDF</button>
+  <button class="btn" id="bXlsx" hidden>⬇ ดาวน์โหลด Excel</button>
+  <button class="btn pri" id="bPdf" hidden>⬇ ดาวน์โหลด PDF</button>
  </div>
- <div class="tabs"><button class="tab on" data-t="form">กรอกข้อมูล</button><button class="tab" data-t="pv">Preview Report</button><nav class="sw" id="sw" hidden><a href="index.html">Daily Report</a><a href="drq.html" class="cur">Daily Request</a></nav></div>
+ <div class="tabs"><button class="tab on" data-t="form">กรอกข้อมูล</button><button class="tab" data-t="pv">Preview Report</button><nav class="sw" id="sw" hidden><a href="index.html">Daily Report</a><a href="drq.html" class="cur">Daily Request</a><a href="history.html">ประวัติ</a></nav></div>
 </div>
 
 <main>
@@ -215,13 +215,15 @@ table.t td.x{width:28px;text-align:center}
    </div>
   </div>
 
-  <div class="card" style="text-align:center">
+  <div class="card" id="dlCard" hidden style="text-align:center">
    <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap"><button class="btn" id="bXlsx2" style="font-size:15px;padding:9px 20px">⬇ ดาวน์โหลด Excel</button><button class="btn" id="bPdf2" style="font-size:15px;padding:9px 20px">⬇ ดาวน์โหลด PDF</button><button class="btn" id="bShare" hidden style="font-size:15px;padding:9px 20px;background:#06c755;border-color:#06c755;color:#fff;font-weight:600">📤 แชร์ไฟล์ (LINE)</button></div>
   </div>
   <div class="card" id="sendCard" style="text-align:center">
    <button class="btn" id="bSend" style="font-size:16px;padding:10px 26px;background:#16a34a;border-color:#16a34a;color:#fff;font-weight:600">บันทึก (Submit)</button>
    <p class="hint" id="sentInfo"></p>
    <button class="btn" id="bSharePdf" hidden style="font-size:15px;padding:9px 22px;margin-top:6px;background:#06c755;border-color:#06c755;color:#fff;font-weight:600">📤 แชร์ PDF ที่บันทึก (LINE)</button>
+   <div id="dlAfter" hidden><div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:8px"><button class="btn" id="bXlsx3" style="font-size:15px;padding:9px 20px">⬇ ดาวน์โหลด Excel</button><button class="btn" id="bPdf3" style="font-size:15px;padding:9px 20px">⬇ ดาวน์โหลด PDF</button></div></div>
+   <div id="p1wrap" hidden style="margin-top:14px"><p class="hint" style="margin:0 0 6px">ตัวอย่างหน้าแรก (แตะเพื่อดูทั้งหมด)</p><img id="p1img" alt="" style="width:100%;max-width:520px;border:1px solid var(--line);border-radius:8px;box-shadow:0 2px 10px rgba(0,0,0,.08);cursor:zoom-in;background:#fff"></div>
    <p class="hint">กดบันทึกแล้ว ข้อมูลพร้อมไฟล์ PDF และ Excel จะส่งไปที่อีเมลให้อัตโนมัติ</p>
   </div>
   <div style="height:24px"></div>
@@ -358,7 +360,7 @@ async function addFiles(files,start){
 
 /* ---------- saving / history ---------- */
 function queue(fn){const p=writeChain.then(fn);writeChain=p.catch(()=>{});return p}
-function touch(now){dirty=true;shareCache=null;setSt("ยังไม่บันทึก…");clearTimeout(saveT);saveT=setTimeout(save,now?50:1100)}
+function touch(now){dirty=true;shareCache=null;if(!submitting&&!inClaude&&(lastXlsx||sharedPdf)){lastXlsx=lastPdf=sharedPdf=null;setDl(false);$("#bSharePdf").hidden=true;$("#p1wrap").hidden=true}setSt("ยังไม่บันทึก…");clearTimeout(saveT);saveT=setTimeout(save,now?50:1100)}
 async function save(){
  if(!dirty||!R)return;dirty=false;const snap=JSON.parse(JSON.stringify(R));snap.updatedAt=new Date().toISOString();setSt("กำลังบันทึก…");
  try{await queue(()=>store.setReport(snap.date,snap));setSt(db?"บันทึกแล้ว ✓":"บันทึกในเครื่องนี้ ✓","ok");upsertList(snap)}
@@ -371,7 +373,7 @@ function renderList(){list.sort((a,b)=>b.date.localeCompare(a.date));
  $("#hsel").innerHTML=`<option value="">— ใบขอที่บันทึกไว้ (${list.length}) —</option>`+list.map(r=>`<option value="${r.date}"${R&&r.date===R.date?" selected":""}>${be(r.date)} · No.${esc(r.reqNo||"-")}</option>`).join("")}
 $("#hsel").onchange=e=>{if(e.target.value)openDate(e.target.value)};
 $("#dpick").onchange=e=>{if(e.target.value)openDate(e.target.value)};
-async function openDate(d){sharedPdf=null;$("#bSharePdf").hidden=true;
+async function openDate(d){sharedPdf=null;lastXlsx=lastPdf=null;setDl(inClaude);$("#bSharePdf").hidden=true;$("#p1wrap").hidden=true;
  if(dirty){clearTimeout(saveT);await save()}
  setSt("กำลังโหลด…");let r=null;try{r=await store.getReport(d)}catch(e){}
  if(!r){const prev=list.filter(x=>x.date<d).sort((a,b)=>b.date.localeCompare(a.date))[0];R=seedFrom(prev,d);renderAll();renderList();setSt(prev?`ใหม่ · ดึงจาก ${be(prev.date)}`:"ใบขอใหม่");return}
@@ -460,23 +462,29 @@ async function buildXlsx(o={}){
  for(let k=0;k<R.pages.length;k++){const s=sheets[k],pg=R.pages[k];
   s.getCell("H4").value=`  จำนวนแผ่นที่ ${k+2}/${total}`;
   {const f=own(s.getCell("A10"));f.value=has(pg.floor)?`${pg.floor}  Floor`:"Floor";f.alignment={...(f.alignment||{}),horizontal:"center",shrinkToFit:true}}
-  [[11,"B27"],[31,"B46"]].forEach(([r0,cap],i)=>{const im=pg.imgs[i];const cc=own(s.getCell(cap));cc.value=has(im.cap)?im.cap:null;cc.font={...(cc.font||{}),size:14,bold:true};
+  [[11,"B27"],[31,"B46"]].forEach(([r0,cap],i)=>{const im=pg.imgs[i];const cc=own(s.getCell(cap));cc.value=has(im.cap)?im.cap:null;cc.font={...(cc.font||{}),size:14,bold:true};cc.alignment={horizontal:"center",vertical:"middle",shrinkToFit:true};
    const src=im.pid&&photoData[im.pid];if(!src)return;
    s.__todo=(s.__todo||[]).concat([{src,r0}])});
-  for(const t of s.__todo||[]){const b64=await letterbox(t.src,W/H,o.pw||1600,o.q||.85);s.addImage(wb.addImage({base64:b64,extension:"jpeg"}),{tl:{col:1.04,row:t.r0+.06},ext:{width:W,height:H},editAs:"oneCell"})}
+  for(const t of s.__todo||[]){const fa=frameAnchor(s,1,7,t.r0,t.r0+13);const b64=await letterbox(t.src,fa.W/fa.H,o.pw||1600,o.q||.85);s.addImage(wb.addImage({base64:b64,extension:"jpeg"}),{tl:fa.tl,br:fa.br})}
   delete s.__todo}
  const buf=await wb.xlsx.writeBuffer();
  return new Blob([buf],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"})}
+const colPx=(ws,c)=>{const w=ws.getColumn(c+1).width||8.43;return Math.trunc((256*w+Math.trunc(128/7))/256*7)};
+const rowPx=(ws,r)=>{const h=ws.getRow(r+1).height||(ws.properties&&ws.properties.defaultRowHeight)||15;return Math.round(h*96/72)};
+// image anchored inside a merged frame (0-based inclusive cols/rows) so it can never spill outside
+function frameAnchor(ws,c0,c1,r0,r1,pad=5){let W=0,H=0;for(let c=c0;c<=c1;c++)W+=colPx(ws,c);for(let r=r0;r<=r1;r++)H+=rowPx(ws,r);const E=9525;
+ return{W:W-2*pad,H:H-2*pad,tl:{nativeCol:c0,nativeColOff:pad*E,nativeRow:r0,nativeRowOff:pad*E},br:{nativeCol:c1,nativeColOff:(colPx(ws,c1)-pad)*E,nativeRow:r1,nativeRowOff:(rowPx(ws,r1)-pad)*E}}}
+let firstPage=null;
 async function buildPdf(o={}){
  await ensurePhotos();await document.fonts.ready;const cap=$("#capture");renderPreview(cap);
  await Promise.all([...cap.querySelectorAll("img")].map(im=>im.complete?0:new Promise(r=>{im.onload=im.onerror=r})));
  const pdf=new jspdf.jsPDF({unit:"mm",format:"a4"});const pages=cap.querySelectorAll(".page");
- for(let i=0;i<pages.length;i++){pages[i].style.boxShadow="none";const c=await html2canvas(pages[i],{scale:o.scale||2,backgroundColor:"#fff",logging:false});if(i)pdf.addPage();pdf.addImage(c.toDataURL("image/jpeg",o.q||.92),"JPEG",0,0,210,297)}
+ for(let i=0;i<pages.length;i++){pages[i].style.boxShadow="none";const c=await html2canvas(pages[i],{scale:o.scale||2,backgroundColor:"#fff",logging:false});if(i===0)firstPage=c.toDataURL("image/jpeg",.85);if(i)pdf.addPage();pdf.addImage(c.toDataURL("image/jpeg",o.q||.92),"JPEG",0,0,210,297)}
  cap.innerHTML="";return pdf.output("blob")}
 $("#bXlsx").onclick=async()=>{if(!window.ExcelJS){toast("โหลดไลบรารี Excel ไม่สำเร็จ");return}const b=$("#bXlsx");b.disabled=true;b.textContent="กำลังสร้าง…";
- try{await saveFile(fname("xlsx"),await buildXlsx())}catch(e){console.error(e);toast("สร้างไฟล์ Excel ไม่สำเร็จ",4000)}finally{b.disabled=false;b.textContent="⬇ ดาวน์โหลด Excel"}};
+ try{await saveFile(fname("xlsx"),(!inClaude&&lastXlsx)?lastXlsx:await buildXlsx())}catch(e){console.error(e);toast("สร้างไฟล์ Excel ไม่สำเร็จ",4000)}finally{b.disabled=false;b.textContent="⬇ ดาวน์โหลด Excel"}};
 $("#bPdf").onclick=async()=>{if(!window.html2canvas||!window.jspdf){toast("โหลดไลบรารี PDF ไม่สำเร็จ");return}const b=$("#bPdf");b.disabled=true;b.textContent="กำลังสร้าง…";
- try{await saveFile(fname("pdf"),await buildPdf())}catch(e){console.error(e);toast("สร้าง PDF ไม่สำเร็จ",4000)}finally{b.disabled=false;b.textContent="⬇ ดาวน์โหลด PDF"}};
+ try{await saveFile(fname("pdf"),(!inClaude&&lastPdf)?lastPdf:await buildPdf())}catch(e){console.error(e);toast("สร้าง PDF ไม่สำเร็จ",4000)}finally{b.disabled=false;b.textContent="⬇ ดาวน์โหลด PDF"}};
 
 /* ---------- submit ---------- */
 const blob64=b=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(",")[1]);r.onerror=no;r.readAsDataURL(b)});
@@ -493,18 +501,18 @@ $("#bSend").onclick=async()=>{
  if(!window.ExcelJS||!window.html2canvas||!window.jspdf){toast("โหลดไลบรารีไม่สำเร็จ");return}
  if(!has(R.reqNo)){toast("กรุณากรอกเลขที่ DRQ ก่อนส่ง");$("#fNo").focus();return}
  if(!await ask(`${R.submittedAt?"บันทึกฉบับแก้ไขของ":"บันทึก"}ใบขอวันที่ ${be(R.date)} (No.${R.reqNo})?`))return;
- const b=$("#bSend");b.disabled=true;b.textContent="กำลังบันทึก…";
+ const b=$("#bSend");submitting=true;b.disabled=true;b.textContent="กำลังบันทึก…";
  try{clearTimeout(saveT);await save();
   const tiers=[{pw:1400,q:.8,scale:1.6,pq:.85},{pw:1000,q:.72,scale:1.3,pq:.78},{pw:700,q:.65,scale:1.1,pq:.7}];let body=null;
-  for(const t of tiers){const[x,p]=await Promise.all([buildXlsx({pw:t.pw,q:t.q}),buildPdf({scale:t.scale,q:t.pq})]);lastPdf=p;const rev=(R.sendCount||0)>0;
+  for(const t of tiers){const[x,p]=await Promise.all([buildXlsx({pw:t.pw,q:t.q}),buildPdf({scale:t.scale,q:t.pq})]);lastPdf=p;lastXlsx=x;const rev=(R.sendCount||0)>0;
    body={subject:`${rev?"[ฉบับแก้ไข "+R.sendCount+"] ":""}DRQ SKY38 No.${R.reqNo} — ${be(R.date)}`,html:mailHtml(),attachments:[{filename:fname("pdf"),content:await blob64(p)},{filename:fname("xlsx"),content:await blob64(x)}]};
    if(JSON.stringify(body).length<4100000)break;body=null}
   if(!body)throw{msg:"ไฟล์ใหญ่เกินกว่าจะส่งทางอีเมล — ลองลดจำนวนรูป"};
   const r=await fetch("/api/send",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});const j=await r.json().catch(()=>({}));
   if(!r.ok)throw{msg:j.error==="not_configured"?"ยังไม่ได้ตั้งค่าอีเมลบน Vercel (RESEND_API_KEY / MAIL_TO)":r.status===404?"ไม่พบระบบส่งอีเมลบนเว็บนี้ (ต้องมีไฟล์ api/send.js ใน repo)":"ส่งไม่สำเร็จ (HTTP "+r.status+")"+(j.detail?": "+j.detail:"")};
-  R.submittedAt=new Date().toISOString();R.sendCount=(R.sendCount||0)+1;sharedPdf=lastPdf?new File([lastPdf],fname("pdf"),{type:"application/pdf"}):null;$("#bSharePdf").hidden=!sharedPdf;touch(true);toast(j.driveUrl?"บันทึกเรียบร้อย ✓ ส่งอีเมลและเก็บใน Google Drive แล้ว":j.driveNote?"ส่งอีเมลแล้ว ✓ แต่เก็บ Google Drive ไม่สำเร็จ ("+j.driveNote+")":"บันทึกเรียบร้อย ✓",j.driveNote?6000:3500)}
+  R.submittedAt=new Date().toISOString();R.sendCount=(R.sendCount||0)+1;setDl(true);histAdd("DRQ",R.reqNo);sharedPdf=lastPdf?new File([lastPdf],fname("pdf"),{type:"application/pdf"}):null;$("#bSharePdf").hidden=!sharedPdf;if(firstPage){$("#p1img").src=firstPage;$("#p1wrap").hidden=false}touch(true);toast(j.driveUrl?"บันทึกเรียบร้อย ✓ ส่งอีเมลและเก็บใน Google Drive แล้ว":j.driveNote?"ส่งอีเมลแล้ว ✓ แต่เก็บ Google Drive ไม่สำเร็จ ("+j.driveNote+")":"บันทึกเรียบร้อย ✓",j.driveNote?6000:3500)}
  catch(e){console.error(e);toast(e&&e.msg?e.msg:"ส่งไม่สำเร็จ ตรวจสอบอินเทอร์เน็ตแล้วลองใหม่",5000)}
- finally{b.disabled=false;showSent()}};
+ finally{submitting=false;b.disabled=false;showSent()}};
 function showSent(){const e=$("#sentInfo"),b=$("#bSend");if(!e||!R)return;const s=R.submittedAt;
  e.textContent=s?`บันทึกแล้ว ${R.sendCount||1} ครั้ง · ล่าสุด ${new Date(s).toLocaleString("th-TH")} — แก้ไขแล้วกดบันทึกซ้ำได้`:"";
  if(b&&!b.disabled)b.textContent=s?"บันทึกฉบับแก้ไข (Submit)":"บันทึก (Submit)"}
@@ -533,14 +541,22 @@ $("#bShare").onclick=async()=>{
   try{await doShare(use)}catch(e){if(e&&e.name==="NotAllowedError"){b.disabled=false;b.textContent="📤 แตะอีกครั้งเพื่อแชร์";return}if(e&&e.name!=="AbortError")toast("แชร์ไม่สำเร็จ ลองใหม่อีกครั้ง",4000)}}
  catch(e){console.error(e);toast("เตรียมไฟล์ไม่สำเร็จ",4000)}
  finally{if(b.textContent!=="📤 แตะอีกครั้งเพื่อแชร์"){b.disabled=false;b.textContent="📤 แชร์ไฟล์ (LINE)"}else b.disabled=false}};
+$("#p1img").onclick=()=>{document.querySelector('.tab[data-t="pv"]').click();window.scrollTo(0,0)};
+let lastXlsx=null,submitting=false;
+function setDl(on){$("#bXlsx").hidden=!on;$("#bPdf").hidden=!on;$("#dlAfter").hidden=!on||inClaude}
+$("#bXlsx3").onclick=()=>$("#bXlsx").click();$("#bPdf3").onclick=()=>$("#bPdf").click();
+const HDB=(()=>{let p=null;const open=()=>p||(p=new Promise((ok,no)=>{const r=indexedDB.open("sky38-history",1);r.onupgradeneeded=()=>r.result.createObjectStore("saves",{keyPath:"id"});r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)}));
+ return{add:v=>open().then(d=>new Promise((ok,no)=>{const t=d.transaction("saves","readwrite");t.objectStore("saves").put(v);t.oncomplete=ok;t.onerror=()=>no(t.error)}))}})();
+function histAdd(kind,no){if(inClaude||!lastPdf||!lastXlsx)return;try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{})}catch(e){}
+ HDB.add({id:kind+"_"+Date.now().toString(36),kind,no,date:R.date,savedAt:Date.now(),rev:R.sendCount||1,pdf:lastPdf,xlsx:lastXlsx,pdfName:fname("pdf"),xlsxName:fname("xlsx")}).catch(()=>toast("เก็บลงประวัติไม่สำเร็จ (พื้นที่เครื่องอาจเต็ม)",4000))}
 /* ---------- boot ---------- */
-if(!(window.claude&&window.claude.use)&&location.protocol.startsWith("http")){document.getElementById("sw").hidden=false;if(navigator.share)document.getElementById("bShare").hidden=false}
+if(!(window.claude&&window.claude.use)&&location.protocol.startsWith("http")){document.getElementById("sw").hidden=false;}
 async function boot(){
  const start=addDays(todayISO(),1);R=blank(start);renderAll();setSt("กำลังเชื่อมต่อ…");
  let useDb=null;
  if(window.claude&&claude.use){try{dl=await claude.use("downloads")}catch(e){}try{useDb=await claude.use("db")}catch(e){}
   try{const u=await claude.use("user");if(u&&u.can){const w=await u.can("data.write");if(w===false)canWrite=false}}catch(e){}}
- db=null;inClaude=!!(window.claude&&claude.use);
+ db=null;inClaude=!!(window.claude&&claude.use);setDl(inClaude||!location.protocol.startsWith("http"));
  if(db){let first=true;const timer=setTimeout(()=>{if(first)setSt("ยังเชื่อมต่อข้อมูลไม่ได้","warn")},10000);
   db.collection("reports").orderBy("date","desc").limit(400).onSnapshot(s=>{list=s.docs.map(d=>d.data());renderList();
    if(first&&!s.metadata.fromCache){first=false;clearTimeout(timer);openDate(start)}},()=>{clearTimeout(timer);setSt("เชื่อมต่อข้อมูลไม่ได้","warn")})}
